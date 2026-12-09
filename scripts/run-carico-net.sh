@@ -23,7 +23,7 @@ case $DOTNET in
   11.0) ENDPOINTS="/coverage/classic /coverage/modern /coverage/db /dispatch/before /dispatch/after" ;;
   *) echo "versione non prevista: $DOTNET" >&2; exit 2 ;;
 esac
-mkdir -p "$OUTDIR"
+mkdir -p "$OUTDIR" && chmod a+w "$OUTDIR"  # k6 nel container non gira con lo stesso utente del runner
 trap '$COMPOSE logs api > "$OUTDIR/api.log" 2>&1 || true; $COMPOSE down >/dev/null 2>&1 || true' EXIT
 
 $COMPOSE build -q api

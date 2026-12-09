@@ -13,7 +13,7 @@ RETE=${PROGETTO}_default
 export OTEL_EXPORTER_OTLP_ENDPOINT="http://lgtm:4318"
 export BASE_URL="http://api:8080" VUS=${CARICO_VUS:-20} RAMPA=5s DURATA=${TRACCE_DURATA:-30s}
 OUTDIR=${TRACCE_OUT:-results/tracce-net/$(date -u +%Y-%m-%d)/net${DOTNET%%.*}}
-mkdir -p "$OUTDIR"
+mkdir -p "$OUTDIR" && chmod a+w "$OUTDIR"  # k6 nel container non gira con lo stesso utente del runner
 [ "${TRACCE_TIENI:-0}" = 1 ] || trap '$COMPOSE down >/dev/null 2>&1 || true' EXIT
 CURL="docker run --rm --network $RETE curlimages/curl:8.10.1"
 
