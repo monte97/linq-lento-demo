@@ -1,0 +1,54 @@
+# Il servizio del dispatch in container, su .NET 8, 10 o 11: DOTNET=8.0, 10.0 o 11.0.
+#   DOTNET=8.0 docker compose -f docker-compose.net.yml up -d --build --wait
+# Il profilo "tracce" aggiunge Grafana LGTM (http://localhost:3000) e accende le tracce dell'API.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: linq
+      POSTGRES_PASSWORD: linq
+      POSTGRES_DB: linq_carico
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U linq -d linq_carico"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+      args:
+        DOTNET: ${DOTNET:-11.0}
+    image: linq-dispatch:${DOTNET:-11.0}
+    environment:
+      CARICO_CONNECTION: "Host=postgres;Port=5432;Database=linq_carico;Username=linq;Password=linq"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+    ports:
+      - "5080:8080"
+    cpus: ${API_CPUS:-4}
+    mem_limit: ${API_MEM:-4g}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exit 0"]
+
+  lgtm:
+    profiles: ["tracce"]
+    image: grafana/otel-lgtm:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+
+# Sottorete esplicita: non dipende dai pool di Docker, che su una macchina con molti progetti si esauriscono.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${NET_SUBNET:-10.77.0.0/24}

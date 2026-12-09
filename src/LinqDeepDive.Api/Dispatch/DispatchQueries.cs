@@ -14,16 +14,25 @@ public static class DispatchQueries
 {
     public static async Task<DispatchResult> BeforeAsync(
         CaricoDbContext db,
-        CancellationToken cancellationToken = default) =>
-        Dispatcher.Before(await LoadAsync(db, cancellationToken));
+        CancellationToken cancellationToken = default)
+    {
+        var data = await LoadAsync(db, cancellationToken);
+        using var span = Tracce.Sorgente.StartActivity("dispatcher before");
+        return Dispatcher.Before(data);
+    }
 
     public static async Task<DispatchResult> AfterAsync(
         CaricoDbContext db,
-        CancellationToken cancellationToken = default) =>
-        Dispatcher.After(await LoadAsync(db, cancellationToken));
+        CancellationToken cancellationToken = default)
+    {
+        var data = await LoadAsync(db, cancellationToken);
+        using var span = Tracce.Sorgente.StartActivity("dispatcher after");
+        return Dispatcher.After(data);
+    }
 
     private static async Task<FleetData> LoadAsync(CaricoDbContext db, CancellationToken cancellationToken)
     {
+        using var span = Tracce.Sorgente.StartActivity("carica dati");
         var vehicles = await db.Vehicles.AsNoTracking().ToListAsync(cancellationToken);
         var drivers = await db.Drivers.AsNoTracking().ToListAsync(cancellationToken);
         var deliveries = await db.Deliveries.AsNoTracking().ToListAsync(cancellationToken);

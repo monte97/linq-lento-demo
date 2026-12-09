@@ -4,6 +4,8 @@ using LinqDeepDive.Api.Data;
 using LinqDeepDive.Api.Dispatch;
 using LinqDeepDive.Domain;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 if (args.Length > 0 && args[0] == "--seed")
 {
@@ -35,18 +37,35 @@ builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Information);
 builder.Services.AddDbContext<CaricoDbContext>(options =>
     options.UseNpgsql(CaricoConnection.Resolve(builder.Configuration.GetConnectionString("Carico"))));
 
+// Tracce solo se c'è dove mandarle: nei giri di carico l'exporter resta spento,
+// così la misura da fuori non paga il costo delle tracce.
+if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT")))
+{
+    builder.Services.AddOpenTelemetry()
+        .ConfigureResource(r => r.AddService(
+            Environment.GetEnvironmentVariable("OTEL_SERVICE_NAME") ?? $"dispatch-net{Environment.Version.Major}"))
+        .WithTracing(t => t
+            .AddSource(Tracce.Nome)
+            .AddAspNetCoreInstrumentation()
+            .AddOtlpExporter());
+}
+
 var app = builder.Build();
+
+app.MapGet("/version", () => Results.Ok(new { dotnet = Environment.Version.ToString() }));
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapGet("/coverage/classic", async (CaricoDbContext db, CancellationToken cancellationToken) =>
     Results.Ok(await ZoneCoverageQueries.ClassicAsync(db, cancellationToken)));
 
+#if NET11_0_OR_GREATER
 app.MapGet("/coverage/modern", async (CaricoDbContext db, CancellationToken cancellationToken) =>
     Results.Ok(await ZoneCoverageQueries.ModernAsync(db, cancellationToken)));
 
 app.MapGet("/coverage/db", async (CaricoDbContext db, CancellationToken cancellationToken) =>
     Results.Ok(await ZoneCoverageQueries.DbAsync(db, cancellationToken)));
+#endif
 
 app.MapGet("/dispatch/before", async (CaricoDbContext db, CancellationToken cancellationToken) =>
     Results.Ok(await DispatchQueries.BeforeAsync(db, cancellationToken)));

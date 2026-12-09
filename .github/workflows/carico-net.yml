@@ -1,0 +1,65 @@
+name: carico-net
+
+# Il servizio in container su .NET 8, 10 e 11: stesso codice, stesso k6, cambia solo l'immagine.
+# Su ubuntu-latest perché servono container Linux. Le tre versioni girano una dopo l'altra
+# sullo stesso runner, alternate; due giri su runner separati.
+on:
+  workflow_dispatch:
+    inputs:
+      scala:
+        description: "Scala del seed (S, M, L, XL, XXL)"
+        default: "L"
+      zone:
+        description: "Numero di zone"
+        default: "20"
+      giri:
+        description: "Quanti giri, su runner separati (1 o 2)"
+        default: "2"
+
+permissions:
+  contents: read
+
+jobs:
+  carico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        giro: ${{ fromJSON(inputs.giri == '1' && '[1]' || '[1, 2]') }}
+    env:
+      # il runner ha 4 vCPU: 2 all'API, il resto a PostgreSQL e k6
+      API_CPUS: "2"
+      API_MEM: "4g"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Immagini
+        run: |
+          for v in 8.0 10.0 11.0; do DOTNET=$v docker compose -f docker-compose.net.yml build api; done
+          docker pull -q postgres:17; docker pull -q grafana/k6:2.3.0; docker pull -q curlimages/curl:8.10.1
+
+      - name: Ambiente
+        run: |
+          out=results/carico-net/giro-${{ matrix.giro }}
+          mkdir -p $out
+          { echo "run ${{ github.run_id }}, giro ${{ matrix.giro }}, commit ${{ github.sha }}"
+            echo "immagine $ImageOS $ImageVersion"
+            lscpu | grep -E 'Model name|^CPU\(s\)|Thread'
+            free -g | head -2
+            docker version --format 'docker {{.Server.Version}}'; } | tee $out/runner.txt
+
+      - name: Giro di carico
+        run: |
+          esito=0
+          for v in 8.0 10.0 11.0; do
+            CARICO_OUT=results/carico-net/giro-${{ matrix.giro }}/net${v%%.*} \
+              scripts/run-carico-net.sh $v "${{ inputs.scala }}" "${{ inputs.zone }}" || esito=1
+          done
+          exit $esito
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: carico-net-giro-${{ matrix.giro }}
+          path: results/carico-net/giro-${{ matrix.giro }}

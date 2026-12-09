@@ -21,6 +21,8 @@ public static class ZoneCoverageQueries
         return ZoneCoverage.Classic(data);
     }
 
+#if NET11_0_OR_GREATER
+    // Modern usa CountBy e FullJoin, Db il FullJoin di EF Core 11: su .NET 8 non esistono.
     public static async Task<List<ZoneCoverageRow>> ModernAsync(
         CaricoDbContext db,
         CancellationToken cancellationToken = default)
@@ -61,6 +63,7 @@ public static class ZoneCoverageQueries
         CaricoDbContext db,
         CancellationToken cancellationToken = default) =>
         DbQuery(db).ToListAsync(cancellationToken);
+#endif
 
     /// <summary>
     /// Il report usa solo consegne e veicoli: le altre tre liste restano vuote,
@@ -68,6 +71,7 @@ public static class ZoneCoverageQueries
     /// </summary>
     private static async Task<FleetData> LoadAsync(CaricoDbContext db, CancellationToken cancellationToken)
     {
+        using var span = Tracce.Sorgente.StartActivity("carica dati");
         var vehicles = await db.Vehicles.AsNoTracking().ToListAsync(cancellationToken);
         var deliveries = await db.Deliveries.AsNoTracking().ToListAsync(cancellationToken);
 
