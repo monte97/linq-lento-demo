@@ -4,6 +4,11 @@ name: carico-net
 # Su ubuntu-latest perché servono container Linux. Le tre versioni girano una dopo l'altra
 # sullo stesso runner, alternate; due giri su runner separati.
 on:
+  # il lancio a mano vale solo dal branch di default: sul branch net8-net11 parte al push
+  # del workflow stesso, con i valori di default
+  push:
+    branches: [net8-net11]
+    paths: [.github/workflows/carico-net.yml]
   workflow_dispatch:
     inputs:
       scala:
@@ -26,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        giro: ${{ fromJSON(inputs.giri == '1' && '[1]' || '[1, 2]') }}
+        giro: ${{ fromJSON((inputs.giri || '2') == '1' && '[1]' || '[1, 2]') }}
     env:
       # il runner ha 4 vCPU: 2 all'API, il resto a PostgreSQL e k6
       API_CPUS: "2"
@@ -54,7 +59,7 @@ jobs:
           esito=0
           for v in 8.0 10.0 11.0; do
             CARICO_OUT=results/carico-net/giro-${{ matrix.giro }}/net${v%%.*} \
-              scripts/run-carico-net.sh $v "${{ inputs.scala }}" "${{ inputs.zone }}" || esito=1
+              scripts/run-carico-net.sh $v "${{ inputs.scala || 'L' }}" "${{ inputs.zone || '20' }}" || esito=1
           done
           exit $esito
 
@@ -65,7 +70,7 @@ jobs:
           docker pull -q grafana/otel-lgtm:latest
           for v in 8.0 10.0 11.0; do
             TRACCE_OUT=results/carico-net/giro-${{ matrix.giro }}/tracce-net${v%%.*} \
-              scripts/run-tracce-net.sh $v "${{ inputs.scala }}" "${{ inputs.zone }}" /dispatch/before || true
+              scripts/run-tracce-net.sh $v "${{ inputs.scala || 'L' }}" "${{ inputs.zone || '20' }}" /dispatch/before || true
           done
 
       - uses: actions/upload-artifact@v4
