@@ -27,6 +27,8 @@ services:
       CARICO_CONNECTION: "Host=postgres;Port=5432;Database=linq_carico;Username=linq;Password=linq"
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      # senza valore: passa solo se è impostata fuori (0 spegne DATAS, il GC adattivo di default da .NET 9)
+      DOTNET_GCDynamicAdaptationMode:
     ports:
       - "5080:8080"
     cpus: ${API_CPUS:-4}

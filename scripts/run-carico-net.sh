@@ -4,6 +4,7 @@
 # Stesso k6 (load/carico.js), stessi 20 utenti, stesso database: cambia solo l'immagine dell'API.
 # Riepiloghi in results/carico-net/<CARICO_GIRO o data>/net<versione>/<endpoint>.json.
 #   CARICO_VUS (20), CARICO_RAMPA (10s), CARICO_DURATA (60s), CARICO_PAUSA (10), CARICO_RISCALDA (5s)
+#   CARICO_ENDPOINTS: solo questi endpoint; DOTNET_GCDynamicAdaptationMode passa all'API se impostata
 #   API_CPUS (4), API_MEM (4g): limiti del container dell'API, uguali per le due versioni
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,6 +24,7 @@ case $DOTNET in
   11.0) ENDPOINTS="/coverage/classic /coverage/modern /coverage/db /dispatch/before /dispatch/after" ;;
   *) echo "versione non prevista: $DOTNET" >&2; exit 2 ;;
 esac
+ENDPOINTS=${CARICO_ENDPOINTS:-$ENDPOINTS}
 mkdir -p "$OUTDIR" && chmod a+w "$OUTDIR"  # k6 nel container non gira con lo stesso utente del runner
 trap '$COMPOSE logs api > "$OUTDIR/api.log" 2>&1 || true; $COMPOSE down >/dev/null 2>&1 || true' EXIT
 
@@ -38,7 +40,7 @@ $CURL -sf "$BASE_URL/version" | tee "$OUTDIR/versione.json"; echo
   date -u +"inizio %Y-%m-%dT%H:%M:%SZ"
   echo "commit $(git rev-parse --short HEAD)$(git diff --quiet || echo ' (modifiche locali)')"
   echo "vus $VUS, rampa $RAMPA, regime $DURATA, pausa ${PAUSA}s, riscaldamento $RISCALDA per endpoint"
-  echo "api: cpus ${API_CPUS:-4}, memoria ${API_MEM:-4g}"
+  echo "api: cpus ${API_CPUS:-4}, memoria ${API_MEM:-4g}, DOTNET_GCDynamicAdaptationMode=${DOTNET_GCDynamicAdaptationMode:-(default)}"
   echo "k6 $($K6 version 2>/dev/null | head -1)"
   docker info --format 'docker {{.ServerVersion}}, {{.OSType}}/{{.Architecture}}, {{.NCPU}} cpu, {{.MemTotal}} byte'
   uname -srm
@@ -56,5 +58,6 @@ for ep in $ENDPOINTS; do
   echo "=== net$DOTNET $ep $(date -u +%H:%M:%S)"
   ENDPOINT=$ep OUT="$OUTDIR/$nome.json" $K6 run --quiet load/carico.js || { echo "SOGLIA SUPERATA o errore su $ep" >&2; esito=1; }
 done
+$CURL -sf "$BASE_URL/version" > "$OUTDIR/versione-fine.json" || true   # il GC dopo il carico (con DATAS gli heap cambiano)
 date -u +"fine %Y-%m-%dT%H:%M:%SZ" >> "$OUTDIR/ambiente.txt"
 exit $esito

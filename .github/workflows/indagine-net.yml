@@ -1,0 +1,70 @@
+name: indagine-net
+
+# Due domande lasciate aperte dal giro di carico del 09/12 (results/carico-net/ci-48307853334):
+# 1. con un utente solo, dove va il tempo di /dispatch/before: nel caricamento dei dati o nel dispatcher?
+# 2. il codice riscritto va più forte su .NET 8 che su 10 e 11: è DATAS, il GC adattivo acceso di default da .NET 9?
+# Parte al push di questo file sul branch net8-net11 (il lancio a mano vale solo dal branch di default).
+on:
+  push:
+    branches: [net8-net11]
+    paths: [.github/workflows/indagine-net.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  indagine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        giro: [1, 2]
+    env:
+      API_CPUS: "2"
+      API_MEM: "4g"
+      SCALA: "L"
+      ZONE: "20"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Immagini
+        run: |
+          for v in 8.0 10.0 11.0; do DOTNET=$v docker compose -f docker-compose.net.yml build api; done
+          docker pull -q postgres:17; docker pull -q grafana/k6:2.3.0; docker pull -q curlimages/curl:8.10.1
+          docker pull -q grafana/otel-lgtm:latest
+
+      - name: Ambiente
+        run: |
+          out=results/indagine-net/giro-${{ matrix.giro }}
+          mkdir -p $out
+          { echo "run ${{ github.run_id }}, giro ${{ matrix.giro }}, commit ${{ github.sha }}"
+            echo "immagine $ImageOS $ImageVersion"
+            lscpu | grep -E 'Model name|^CPU\(s\)|Thread'
+            free -g | head -2
+            docker version --format 'docker {{.Server.Version}}'; } | tee $out/runner.txt
+
+      - name: Tracce con un utente solo
+        run: |
+          for v in 8.0 10.0 11.0; do
+            CARICO_VUS=1 TRACCE_DURATA=60s TRACCE_OUT=results/indagine-net/giro-${{ matrix.giro }}/tracce-1vu-net${v%%.*} \
+              scripts/run-tracce-net.sh $v $SCALA $ZONE /dispatch/before || true
+          done
+
+      - name: GC, con e senza DATAS
+        run: |
+          # stesso runner, in fila: 8, 10, 10 senza DATAS, 11 senza DATAS, di nuovo 8 per vedere la deriva
+          out=results/indagine-net/giro-${{ matrix.giro }}
+          export CARICO_ENDPOINTS="/coverage/classic /dispatch/after /dispatch/before"
+          CARICO_OUT=$out/gc-1-net8 scripts/run-carico-net.sh 8.0 $SCALA $ZONE || true
+          CARICO_OUT=$out/gc-2-net10 scripts/run-carico-net.sh 10.0 $SCALA $ZONE || true
+          DOTNET_GCDynamicAdaptationMode=0 CARICO_OUT=$out/gc-3-net10-nodatas scripts/run-carico-net.sh 10.0 $SCALA $ZONE || true
+          DOTNET_GCDynamicAdaptationMode=0 CARICO_OUT=$out/gc-4-net11-nodatas scripts/run-carico-net.sh 11.0 $SCALA $ZONE || true
+          CARICO_OUT=$out/gc-5-net8 scripts/run-carico-net.sh 8.0 $SCALA $ZONE || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: indagine-net-giro-${{ matrix.giro }}
+          path: results/indagine-net/giro-${{ matrix.giro }}

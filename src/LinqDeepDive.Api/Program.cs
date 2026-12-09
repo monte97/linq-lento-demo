@@ -52,7 +52,14 @@ if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP
 
 var app = builder.Build();
 
-app.MapGet("/version", () => Results.Ok(new { dotnet = Environment.Version.ToString() }));
+// la versione e come sta lavorando il GC (server o workstation, quanti heap, DATAS): serve a leggere i giri di carico
+app.MapGet("/version", () => Results.Ok(new
+{
+    dotnet = Environment.Version.ToString(),
+    cpu = Environment.ProcessorCount,
+    gcServer = System.Runtime.GCSettings.IsServerGC,
+    gc = GC.GetConfigurationVariables().ToDictionary(kv => kv.Key, kv => kv.Value?.ToString()),
+}));
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
