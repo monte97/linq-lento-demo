@@ -26,7 +26,7 @@ services:
     environment:
       CARICO_CONNECTION: "Host=postgres;Port=5432;Database=linq_carico;Username=linq;Password=linq"
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
-      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
     ports:
       - "5080:8080"
     cpus: ${API_CPUS:-4}
@@ -41,7 +41,7 @@ services:
     profiles: ["tracce"]
     image: grafana/otel-lgtm:latest
     ports:
-      - "3000:3000"
+      - "${GRAFANA_PORT:-3000}:3000"
     environment:
       - GF_AUTH_ANONYMOUS_ENABLED=true
       - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin

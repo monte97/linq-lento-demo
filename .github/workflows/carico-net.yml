@@ -58,6 +58,16 @@ jobs:
           done
           exit $esito
 
+      - name: Tracce
+        if: always()
+        run: |
+          # dopo il carico, a parte: con le tracce accese la misura da fuori non vale
+          docker pull -q grafana/otel-lgtm:latest
+          for v in 8.0 10.0 11.0; do
+            TRACCE_OUT=results/carico-net/giro-${{ matrix.giro }}/tracce-net${v%%.*} \
+              scripts/run-tracce-net.sh $v "${{ inputs.scala }}" "${{ inputs.zone }}" /dispatch/before || true
+          done
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

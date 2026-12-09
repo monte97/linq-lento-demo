@@ -10,7 +10,7 @@ export DOTNET=$1; SCALA=$2; ZONE=$3; EP=${4:-/dispatch/before}
 PROGETTO=linq-net
 COMPOSE="docker compose -p $PROGETTO -f docker-compose.net.yml --profile tracce"
 RETE=${PROGETTO}_default
-export OTEL_EXPORTER_OTLP_ENDPOINT="http://lgtm:4317"
+export OTEL_EXPORTER_OTLP_ENDPOINT="http://lgtm:4318"
 export BASE_URL="http://api:8080" VUS=${CARICO_VUS:-20} RAMPA=5s DURATA=${TRACCE_DURATA:-30s}
 OUTDIR=${TRACCE_OUT:-results/tracce-net/$(date -u +%Y-%m-%d)/net${DOTNET%%.*}}
 mkdir -p "$OUTDIR"
@@ -28,10 +28,11 @@ docker run --rm -i --network $RETE -v "$PWD":/w -w /w -e BASE_URL -e ENDPOINT="$
 sleep 15   # il batch exporter e Tempo hanno bisogno di qualche secondo
 FINE=$(date -u +%s)
 
-# Tempo dentro LGTM ascolta sulla 3200: TraceQL per span, ultimi minuti
+# Tempo dentro LGTM ascolta sulla 3200: TraceQL per span, nella finestra del giro.
+# OTLP su HTTP (4318): in gRPC l'exporter .NET si vedeva chiudere la connessione dal collector.
 for nome in "carica dati" "dispatcher before" "dispatcher after" "GET $EP"; do
   q=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "{name=\"$nome\"}")
-  [ "${nome#GET }" != "$nome" ] && q=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "{span.http.route=\"$EP\" && kind=server}")
+  [ "${nome#GET }" != "$nome" ] && q=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "{kind=server}")
   $CURL -s "http://lgtm:3200/api/search?q=$q&start=$INIZIO&end=$FINE&limit=500&spss=1" > "$OUTDIR/$(echo "$nome" | tr ' /' '--').json" || true
 done
 python3 - "$OUTDIR" <<'PY'
